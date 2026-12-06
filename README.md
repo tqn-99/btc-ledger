@@ -2,7 +2,7 @@
 [![rank](https://make.fun/badge/u-elha-btc-ledger-trade-14-assets-keep-the-most-2f05f6c4/tqn-99/btc-ledger/rank.svg)](https://make.fun/bounty/u-elha-btc-ledger-trade-14-assets-keep-the-most-2f05f6c4/leaderboard?utm_source=github&utm_medium=readme&utm_campaign=u-elha-btc-ledger-trade-14-assets-keep-the-most-2f05f6c4)
 [![reward](https://make.fun/badge/u-elha-btc-ledger-trade-14-assets-keep-the-most-2f05f6c4/tqn-99/btc-ledger/reward.svg)](https://make.fun/bounty/u-elha-btc-ledger-trade-14-assets-keep-the-most-2f05f6c4?utm_source=github&utm_medium=readme&utm_campaign=u-elha-btc-ledger-trade-14-assets-keep-the-most-2f05f6c4)
 
-# BTC Ledger bot — Vol-Weighted Early Long + 5% Trailing Stop
+# BTC Ledger bot — Patient Dip-Scalper + Fallback
 
 Entry for [BTC Ledger: Trade 3 Assets, Keep the Most BTC](https://make.fun/bounty/u-elha-btc-ledger-trade-14-assets-keep-the-most-2f05f6c4)
 ($50, 3 paid). A trading bot for the make.fun BTC Ledger competition:
@@ -11,14 +11,14 @@ BTC on 15-minute candles, scored on final BTC × (1 − worst drawdown).
 
 ## How it works
 
-- **First bar:** buy ETH 40%, SOL 33%, RAY 27% of total holdings
-  (volatility-weighted: noisiest asset gets the smallest share).
-- **After that:** per asset, sell 100% if the close falls 5% or more below
-  the highest close since entry. No re-entry.
-- **Equity guard:** if total holdings fall 6% or more below their peak,
-  close everything and stop trading.
-- Everything else is a hold. At most a handful of trades per run, so the
-  0.3% fee per trade stays negligible.
+- **Dip entry:** per asset, buy 33% of total holdings when the close is
+  at least 3% below the highest close of the last 18 bars.
+- **Fast exits:** sell 100% at the first of 48 bars held, +5% from the
+  fill price, or −8% from the peak since entry.
+- **Fallback:** if no trade has filled by step 264, buy 33% of the asset
+  closest to its running high, so the entry always trades.
+- No equity guard, no re-entry timer. A handful of trades per run, so
+  the 0.3% fee per trade stays negligible.
 
 See `STRATEGY.md` for the full reasoning, measured results and risks.
 
@@ -44,7 +44,10 @@ decision (`{"action":"hold"}` / `{"action":"buy","pct":N}` /
 node <kit>/cli/makefun.mjs grade-local --kit <kit> --bot . --driver process
 ```
 
-Practice score: **1.0578 BTC** (3 trades, ~2.45% worst drawdown).
+Practice score: **1.0083 BTC** (final 1.0156, worst drawdown 0.72%,
+3 filled trades, all RAY). This is lower than the early-long entry it
+replaces (1.0578) — a deliberate regime bet on flat/crash finals, where
+this strategy is strongest and the paid places are cheapest.
 
 ## License
 

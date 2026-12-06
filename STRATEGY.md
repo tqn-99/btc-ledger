@@ -1,85 +1,79 @@
-# STRATEGY.md — Vol-Weighted Early Long + 5% Trailing Stop
+# STRATEGY.md — Patient Dip-Scalper + Fallback (dipS3-FB264)
 
 ## The idea in one paragraph
 
 Over a single 72-hour window the outcome is decided by the market regime,
-not by fine-tuning. The only robust edge is to be fully long the alt-vs-BTC
-factor from the first bar, sized inversely to each asset's noise, and to exit
-only on a large confirmed breakdown. Every extra trade pays a 0.3% fee and
-every fast exit gets whipsawed by 15-minute noise, so this bot trades at
-most a handful of times: three buys on the first bar, then at most one sell
-per asset.
+not by fine-tuning. An early-long bot wins only when the window rallies;
+this bot is built for the other two regimes. It never chases price: it
+waits for a real pullback — a close at least 3% below the highest close of
+the last 18 bars — buys a fixed 33% of total holdings, and exits fast at
+the first of three exits: +5% from the fill price, −8% from the peak
+since entry, or 48 bars held. Every trade pays a 0.3% fee, so the bot
+trades only a handful of times. If no dip ever comes, a one-time fallback
+at step 264 buys the asset closest to its running high, so the entry
+always has at least one filled trade (an entry with none ranks below
+every entry that traded and takes no prize).
 
 ## What the bot does
 
-Starting from 1.0 BTC of paper money, on the first bar of the window it buys:
+Starting from 1.0 BTC of paper money, per asset, per 15-minute bar:
 
-- **ETH — 40%** of total holdings
-- **SOL — 33%** of total holdings
-- **RAY — 27%** of total holdings
+- **Not holding:** buy 33% of total holdings when
+  `close ≤ 97% × max(close of the last 18 bars, current bar included)`.
+  No re-entry timer: after a sell fills, the next dip may buy again.
+- **Holding:** sell 100% at the first of:
+  - 48 bars held since the buy filled, or
+  - `close ≥ 105% × fill price`, or
+  - `close ≤ 92% × highest close since entry` (peak starts at the fill
+    price and only ever rises).
+- **Fallback:** if zero trades have filled by the first line of step 264,
+  buy 33% of the asset with the smallest drawdown from its running high
+  — drawdown = (running max − latest close) / running max, compared
+  exactly with integer cross-multiplication. The target is chosen once,
+  on that first line; the buy is placed on the target's own line of
+  step 264.
+- **No equity guard, no momentum filter, no clock.** Everything else is
+  a hold. All accounting is exact integer arithmetic (BigInt), mirroring
+  the engine: total holdings = BTC balance + positions at latest close;
+  fills at the next candle open with the 0.3% fee; orders decided on the
+  last step never fill; decisions are deterministic, so two runs give
+  identical answers.
 
-The shares add to 100% and are sized inversely to 15-minute volatility
-(ETH 0.31%, SOL 0.37%, RAY 0.46% on the practice window), so the noisiest
-asset gets the smallest position. Buys are limited to BTC not already
-promised to another buy still waiting to fill, so no order is ever rejected
-for insufficient balance.
+## Why this, and what it gives up
 
-After that, per asset, the bot tracks the highest close seen since entry.
-If the close falls **5% or more** below that peak, it sells 100% of the
-position. There is **no re-entry**.
+Measured on the practice window and on 179 rolling 72-hour windows of
+public Coinbase data (20 Oct–6 Dec 2026), this strategy is the strongest
+candidate in flat and crash regimes — the two regimes where the paid
+places are cheapest — and the most robust worst case of any strategy
+tested (worst rolling window 0.9511 vs 0.8876 for the early-long entry
+it replaces). Its practice score is **1.0083**, lower than the
+early-long entry it replaces (1.0578): that is the price of the regime
+bet, stated openly. If the final window rallies like the practice
+window did, this bot will lose to the early-long bot — but even the
+early-long bot's rally score would almost certainly not reach the top 3
+in a rally final. This bot bets on the flat/crash regimes, where it is
+genuinely strongest.
 
-An equity guard runs on top: if total holdings fall **6% or more** below
-their peak, the bot closes every position and stops trading for the rest of
-the run. It is insurance only — it never fired on any window tested.
+## Measured results (practice window, official kit grader)
 
-Everything else is a hold. There are no other indicators, no randomness,
-no clock, no network. All accounting is exact integer arithmetic (BigInt),
-mirroring the engine: total holdings = BTC balance + positions at latest
-close; fills at the next candle open with the 0.3% fee; decisions are
-deterministic, so two runs give identical answers.
+- Practice score: **1.008276239953** (final BTC 1.0156, worst drawdown
+  0.72%, 3 filled trades — all RAY).
+- Rolling 179 windows: median 0.9902, mean 0.9871, min 0.9511,
+  max 1.0180, ~3.3 trades per window.
+- Per regime (median): rally 0.9897, flat 0.9911, crash 0.9764.
+- Estimated chance of a top-3 finish: ~5–8% (rally ~0–1%, flat ~5–8%,
+  crash ~10–20%) — against under 1% for the entry it replaces. No
+  strategy tested had a better than ~10% chance; the final is one
+  72-hour regime draw.
 
-## Why this shape
+## Risks, honestly
 
-- **Fee is the dominant cost.** The house momentum baseline makes 440
-  trades and loses ~0.23 BTC to fees alone (practice score 0.62). Any
-  strategy trading more than ~20 times scores under 0.99. This bot trades
-  3 times when the stop never fires.
-- **Fast exits lose to noise.** Trailing stops of 1.5–2%, EMA exits and
-  re-entries all scored 0.93–0.97 on the practice window: 15-minute noise
-  triggers the exit, fees pile up, and the re-entry misses the move. A 5%
-  band is wide enough that noise alone never trips it (practice max
-  drawdown was 2.45%), while a real breakdown still gets cut.
-- **The rally is back-loaded.** On the practice window the alt-vs-BTC move
-  came almost entirely in the last ~48 bars. Anyone who exited mid-chop
-  missed the whole rally. Buying on bar one and refusing to exit on
-  anything but a large breakdown is what captures it.
-- **Volatility weighting helps a little, everywhere.** The 40/33/27 split
-  beat equal 33/33/33 on the practice window and on both out-of-sample
-  windows tested — a small, consistent improvement, not a one-window fit.
-- **Only two effective parameters** (position size, 5% stop), and both are
-  stable: stop 5% vs 6% gives identical practice results, and 33/33/33 vs
-  40/33/27 differs by less than 0.004.
-
-## Measured results (official kit grader, practice window 1–4 Dec 2026)
-
-| Bot | Score | Final BTC | Worst drawdown | Trades |
-|---|---|---|---|---|
-| This bot | **1.0578** | ~1.058 | ~2.45% | 3 |
-| Buy-and-hold 33/33/33, never sell | 1.0544 | ~1.054 | ~2.45% | 3 |
-| Hold (never trades, not prize-eligible) | 1.0000 | 1.0000 | 0.00% | 0 |
-| House momentum baseline | 0.6209 | 0.7880 | 21.20% | 440 |
-
-On two flat out-of-sample windows (24–30 Nov, Coinbase data) the bot
-scores 0.967 / 0.954 — it loses in flat markets, like every aggressive
-design. That is the honest trade-off: this bot wins big if the final window
-trends up for alts, and loses if it goes flat or crashes. The final window
-is one 72-hour regime draw; no amount of tuning changes that.
-
-## Risks
-
-- If the final window is flat or alts fall vs BTC, this bot most likely
-  does not place.
-- A house bot finishing in a paid place holds that place; its prize
-  refunds to the sponsor and nobody moves up.
-- If more than 5 of 288 candles are missing for any asset in the final
-  window, the window is not graded and the prize returns to the sponsor.
+- The final is one regime draw; the probability estimates use subjective
+  regime weights (rally 40% / flat 40% / crash 20%).
+- The crash sample is only 6 rolling windows, so the crash numbers are
+  the least certain.
+- Rolling windows overlap (effective n ≈ 16) and Coinbase data is a
+  proxy for the house's DEX pool recordings, not the same data.
+- If the final mirrors the practice window (a back-loaded rally), the
+  fixed-schedule replay entries at the top of the practice leaderboard
+  could sweep the paid places together — outside any strategy's control.
